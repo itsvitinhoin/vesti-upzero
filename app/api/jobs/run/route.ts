@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { JobsClient } from "@google-cloud/run"
+import { getGcpClientOptions } from "@/lib/gcp-credentials"
 import { createJob, type JobKind } from "@/lib/jobs/store"
 import type { CatalogSyncRequest } from "@/lib/sync/catalog-sync"
 import type { ColorTermsSyncRequest } from "@/lib/sync/color-terms-sync"
@@ -17,7 +18,7 @@ const JOB_NAME_ENV: Record<JobKind, string> = {
 let jobsClient: JobsClient | null = null
 
 function getJobsClient(): JobsClient {
-  if (!jobsClient) jobsClient = new JobsClient()
+  if (!jobsClient) jobsClient = new JobsClient(getGcpClientOptions())
   return jobsClient
 }
 

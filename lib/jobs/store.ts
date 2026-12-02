@@ -2,6 +2,7 @@ import "server-only"
 
 import { Firestore } from "@google-cloud/firestore"
 import { randomUUID } from "node:crypto"
+import { getGcpClientOptions } from "@/lib/gcp-credentials"
 import type { CatalogSyncProgress, CatalogSyncRequest } from "@/lib/sync/catalog-sync"
 import type { ColorTermsProgress, ColorTermsSyncRequest } from "@/lib/sync/color-terms-sync"
 
@@ -31,7 +32,7 @@ let firestore: Firestore | null = null
 
 function getFirestore(): Firestore {
   if (!firestore) {
-    firestore = new Firestore()
+    firestore = new Firestore(getGcpClientOptions())
     firestore.settings({ ignoreUndefinedProperties: true })
   }
   return firestore
