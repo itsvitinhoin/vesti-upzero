@@ -1610,6 +1610,16 @@ async function syncInventory(items: ReturnType<typeof mapVestiInventoryForMigrat
       body: { items: batch },
     })
     if (result.ok) {
+      if (stats.upzeroInventoryBatches === 0) {
+        // Diagnostico: a UpZero pode responder 200 no lote mas rejeitar itens
+        // individuais dentro do corpo da resposta. Guardamos a primeira amostra
+        // (request + response reais) pra conseguir inspecionar depois.
+        stats.warnings.push({
+          step: "upzero.inventory.batch_sample",
+          message: "Amostra de diagnostico do primeiro lote de ajuste de estoque.",
+          context: { sentSample: batch.slice(0, 2), response: result.data },
+        })
+      }
       stats.upzeroInventoryBatches += 1
       stats.upzeroInventoryItems += batch.length
     }
