@@ -10,6 +10,7 @@ export type JobKind = "catalog" | "color-terms"
 export type JobStatus = "queued" | "running" | "done" | "error"
 
 const MAX_LIVE_PRODUCTS = 50
+const FIRESTORE_MAX_DOC_BYTES = 900_000 // margem abaixo do limite real de 1.048.576 bytes
 
 type StoredCatalogRequest = Omit<CatalogSyncRequest, "credentials">
 type StoredColorTermsRequest = Omit<ColorTermsSyncRequest, "credentials">
@@ -45,6 +46,33 @@ function jobsCollection() {
 function stripCredentials<T extends { credentials?: unknown }>(payload: T): Omit<T, "credentials"> {
   const { credentials, ...rest } = payload
   return rest
+}
+
+function byteSize(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value) ?? "null", "utf8")
+}
+
+// O relatorio de catalogos grandes (um item por produto) pode passar do limite de 1MB
+// por documento do Firestore. Quando isso acontece, corta a lista detalhada e mantem
+// as estatisticas agregadas (que sao o que a tela realmente usa para mostrar o resultado).
+function shrinkReportForFirestore(report: unknown): unknown {
+  if (!report || typeof report !== "object" || Array.isArray(report)) return report
+  if (byteSize(report) <= FIRESTORE_MAX_DOC_BYTES) return report
+
+  const { processedProducts, ...rest } = report as Record<string, unknown>
+  if (!Array.isArray(processedProducts)) return report
+
+  for (const keep of [200, 50, 10, 0]) {
+    const candidate = {
+      ...rest,
+      processedProducts: processedProducts.slice(0, keep),
+      processedProductsTotal: processedProducts.length,
+      processedProductsTruncated: processedProducts.length > keep,
+    }
+    if (byteSize(candidate) <= FIRESTORE_MAX_DOC_BYTES) return candidate
+  }
+
+  return { ...rest, processedProducts: [], processedProductsTotal: processedProducts.length, processedProductsTruncated: true }
 }
 
 export async function createJob(
@@ -99,7 +127,7 @@ export async function updateJobProgress(
 export async function completeJob(jobId: string, report: unknown): Promise<void> {
   await jobsCollection().doc(jobId).update({
     status: "done",
-    report,
+    report: shrinkReportForFirestore(report),
     progress: { type: "done" },
     updatedAt: new Date().toISOString(),
   })
